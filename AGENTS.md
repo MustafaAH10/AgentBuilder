@@ -7,24 +7,29 @@ This repo is a local-first agent orchestration studio. Future agents should trea
 AgentBuilder lets a user design multi-agent systems in a browser:
 
 - Draw agents and context channels on a React Flow canvas.
-- Edit each agent's purpose, goal, model provider, lifecycle, memory access, tools, and parallelism.
-- Use slash commands such as `/goal`, `/agent`, `/connect`, `/memory`, and `/run`.
-- Persist workspace graph state, run records, and templates locally in SQLite.
-- Simulate orchestration runs without API keys or GPU access.
+- Set the overarching project goal from the Guided Builder panel.
+- Edit each agent's purpose, goal, memory access, capabilities, output behavior, and helper-agent policy from the GUI, with provider/runtime details kept in Profile setup surfaces.
+- See which agents share context, where memory is stored, and which capabilities each agent can access.
+- Run real local/API-backed workflows when providers are available, while keeping preview/dry-run fallback usable without keys or GPU access.
+- Persist workspace graph state, workflow snapshots, run records, memory writes, artifacts, and errors locally in SQLite plus artifact folders.
+- Inspect each agent's acts, incoming context, outgoing context, outputs, memory writes, and handoffs through the GUI.
 
-The first implementation intentionally uses a dry-run manager. The next major milestone is to replace that dry-run path with real local and API-backed execution while keeping the UI contracts stable.
+The product direction is GUI-first. Use direct visual/API endpoints for goals, agents, memory, capabilities, runs, and output inspection.
+
+Plain-language storage model: describe SQLite as the local notebook for workspace state, runs, memory notes, and errors, and describe `data/artifacts/<run-id>/` as the local folder for generated files such as model outputs, sandbox/code results, capability tool results, and output canvas artifacts. The Outputs page should remain the user's first place to inspect memory writes, artifacts, sandbox/code output, review notes, and the final canvas.
+
+Canonical real workflow to preserve in docs and tests: a browser-run Planner -> Builder -> Reviewer path where Planner can use OpenAI, Builder can use local Qwen through vLLM, Reviewer can use a configured model or preview fallback, agents write memory, Builder can produce sandbox/code output and output canvas artifacts, and the final result is inspected from Outputs.
 
 ## Project Map
 
 - `src/`: React + React Flow browser app.
-- `src/App.tsx`: Main workspace UI, command bar, graph editor, inspector, provider panel, memory panel, and run timeline.
+- `src/App.tsx`: Multi-page workspace UI: Dashboard, Builder, Outputs, Profile, graph editor, guided project panel, selected-agent summary, agent and channel inspector, integration and memory views, output canvas, and simplified run timeline.
 - `src/App.css`: Product styling. Keep the interface calm, dense, readable, and tool-like.
 - `server/`: Local Fastify API and orchestration control plane.
-- `server/index.ts`: API routes for workspace state, commands, and runs.
+- `server/index.ts`: API routes for workspace state, workflow templates, visibility maps, plain workflow briefs, guided canvas actions, combined guidance bundles, configuration, integration status, runs, artifacts, output bundles, and sandbox surfaces.
 - `server/db.ts`: SQLite persistence.
-- `server/commands.ts`: Slash-command parser and graph mutation logic.
-- `server/runner.ts`: Current dry-run orchestration simulator.
-- `shared/orchestration.ts`: Shared Zod schemas, TypeScript types, seed providers, memory stores, and starter graph.
+- `server/runner.ts`: LangGraph-backed run manager with parallel levels, cancellation/resume metadata, provider adapters, dry-run fallback, artifacts, memory writes, and structured events.
+- `shared/orchestration.ts`: Shared Zod schemas, TypeScript types, provider, integration, and memory definitions, workflow templates, seed graph, output bundle contracts, visibility-map helpers, plain workflow briefs, guided canvas action recommendations, and combined guidance bundles.
 - `data/`: Local SQLite files created at runtime and ignored by Git.
 
 ## Development Commands
@@ -38,44 +43,41 @@ npm audit --omit=dev
 
 The browser app runs at `http://localhost:5173` and proxies API calls to `http://127.0.0.1:8787`.
 
+When running on a rented GPU box, open the app from a local browser through an SSH tunnel:
+
+```bash
+ssh -N -L 5173:127.0.0.1:5173 -L 8787:127.0.0.1:8787 root@YOUR_GPU_HOST -p YOUR_SSH_PORT
+```
+
 ## Engineering Principles
 
 - Keep shared orchestration contracts in `shared/orchestration.ts`; do not duplicate graph, provider, memory, or run types ad hoc.
+- Keep GUI guidance backed by shared contracts. The plain workflow brief and guided canvas actions should come from `shared/orchestration.ts` and the local API, not from one-off UI copy.
 - Preserve local-first behavior. The app should still boot and demonstrate value without API keys, cloud services, or a GPU.
-- Keep real execution behind adapters so the UI does not care whether a model is OpenAI, Google, OpenRouter, Ollama, vLLM, llama.cpp, or another runtime.
+- Prefer vLLM for local GPU inference. Do not add alternate local setup paths; the local runtime target for this workbench is vLLM.
+- Keep real execution behind adapters so the UI does not care whether a model is OpenAI, Google, OpenRouter, vLLM, llama.cpp, or another runtime.
 - Prefer durable, inspectable state: SQLite for local metadata and explicit artifact folders for generated files, traces, model outputs, and interpreter results.
 - When adding real agents, retain dry-run mode as a fallback and test harness.
-- Treat graph execution as resumable and observable. Users should see agent status, logs, artifacts, memory writes, and handoffs.
-- Keep UI controls direct and legible. This is an orchestration workbench for non-technical and technical users, not a marketing landing page.
+- Treat graph execution as resumable and observable. Users should see agent status, simplified stages, logs when requested, artifacts, memory writes, and handoffs.
+- Keep UI controls direct and legible. This is an orchestration workbench for non-technical and somewhat technical users, not a marketing landing page.
+- Keep Guided Builder uncluttered. Put setup, provider plumbing, raw diagnostics, compatibility fallbacks, and advanced runtime controls in Profile setup surfaces, not in the main Builder workflow path.
+- Default clicks on agents should help users understand the workflow first: what the agent does, what context it gets, what it sends onward, which memory stores it can use, which capabilities are attached, and what outputs it produced. Editing/configuration should stay available without becoming the first impression.
 
 ## Current Constraints
 
 - No API keys are assumed.
 - No GPU is assumed on the default local machine.
-- Real LangGraph/LangChain execution is not implemented yet.
-- `@langchain/core` and `@langchain/langgraph` are installed as integration foundations, but the current runner is still a deterministic simulator.
+- Real execution should still fall back per agent when credentials, providers, or hardware are unavailable.
+- vLLM is the preferred local runtime on GPU boxes; dry-run remains the default safe mode.
+- `@langchain/core` and `@langchain/langgraph` are installed and used as integration foundations.
 
-## Next Iteration Goal For A GPU Box
+## Current Product Goal
 
-Use this as the next `/goal` when running Codex on a rented GPU machine:
+Keep evolving AgentBuilder into a comprehensive, integrated, highly customizable agent orchestration framework that is easy for non-technical and somewhat technical users to set up.
 
-```text
-/goal Upgrade AgentBuilder from a dry-run orchestration studio into a real local execution workbench on this GPU box. Keep the existing React Flow UI, shared schemas, SQLite persistence, and slash-command workflow stable, but add a production-quality execution layer that can run at least one local open-source model and at least one API-backed provider through adapter interfaces.
+The default path should be GUI-first: set the project goal, choose or edit a canvas workflow, attach capabilities per agent, see context sharing and memory storage, run locally with vLLM/Qwen when available, and inspect each agent's acts, incoming context, outgoing context, outputs, memory, and final artifacts.
 
-Target outcome: from the browser, I should be able to configure a graph with a Planner agent, a local GPU-backed Builder agent, and a Reviewer agent; start a run; watch real agent statuses and logs stream into the UI; inspect model/provider limitations; see memory writes and artifacts persisted; and fall back to dry-run mode when credentials or hardware are missing.
-
-Implementation priorities:
-1. Detect and document the GPU environment, CUDA availability, VRAM, Node/Python versions, and feasible local model runtimes.
-2. Add a provider adapter layer for Ollama or vLLM first, then OpenAI/OpenRouter if keys are present.
-3. Replace or wrap `server/runner.ts` with a LangGraph-based execution path that supports parallel nodes, resumable state, run cancellation, and structured events.
-4. Add local model setup scripts and clear README instructions for pulling/running a small Qwen or Llama model that fits the GPU.
-5. Add a secrets/config screen or `.env`-based config loader without committing secrets.
-6. Persist run artifacts, model outputs, memory writes, and errors in a way the UI can inspect.
-7. Keep dry-run mode available and covered by tests so the app remains usable without GPU/API access.
-8. Verify with `npm run build`, `npm run lint`, `npm audit --omit=dev`, backend API checks, and at least one real end-to-end local model run.
-
-Do not turn this into a narrow chatbot. Preserve the general-purpose orchestration design so future workflows can include SaaS builders, deep research agents, VLM agents, RL training agents, interpreter agents, and temporary sub-agents.
-```
+Do not turn this into a narrow chatbot. Preserve the general-purpose orchestration design so future workflows can include SaaS builders, deep research agents, VLM agents, RL training agents, interpreter agents, temporary sub-agents, code interpreters, and image/output canvases.
 
 ## Suggested GPU Box Checklist
 

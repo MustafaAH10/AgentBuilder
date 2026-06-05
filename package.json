@@ -9,6 +9,10 @@
     "dev:web": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "detect:runtime": "bash scripts/detect-runtime.sh",
+    "setup:vllm": "bash scripts/setup-vllm.sh",
+    "serve:vllm": "bash scripts/serve-vllm.sh",
     "preview": "vite preview"
   },
   "dependencies": {
